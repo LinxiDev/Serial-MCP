@@ -90,7 +90,7 @@ Web 顶部「接入指南」集中展示接入信息，共三个标签页：
 环境要求：Python 3.11+（推荐 3.12）、[uv](https://docs.astral.sh/uv/)。**依赖管理、运行与测试优先使用 `uv`**。
 
 ```bash
-git clone https://github.com/LinxiDev/serial-mcp.git
+git clone https://github.com/LinxiDev/Serial-MCP.git
 cd serial-mcp
 uv sync
 uv run serial-mcp
