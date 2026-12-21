@@ -13,8 +13,21 @@
 
 ---
 
+## 界面截图
+
+![Serial MCP Web 控制台](docs/screenshots/main.png)
+
+![接入指南 · MCP 客户端（Streamable HTTP 模式）](docs/screenshots/guide-mcp.png)
+
+| 接入指南 · STDIO 模式 | 固件文件管理 |
+| --- | --- |
+| ![接入指南 · STDIO 模式](docs/screenshots/guide-stdio.png) | ![固件文件管理](docs/screenshots/files.png) |
+
+---
+
 ## 目录
 
+- [界面截图](#界面截图)
 - [设计概览](#设计概览)
 - [功能特性](#功能特性)
 - [快速开始](#快速开始)
@@ -672,6 +685,8 @@ serial-mcp/
 ├─ .gitignore                    # 忽略虚拟环境、缓存、日志、opencode 配置、.env 等本地敏感文件
 ├─ LICENSE                       # MIT License
 ├─ README.md                     # 本文件
+├─ docs/
+│  └─ screenshots/               # README 界面截图
 ├─ serial_mcp/
 │  ├─ __init__.py
 │  ├─ __main__.py                # python -m serial_mcp
