@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+ENV/
+.eggs/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Node / tooling caches
+node_modules/
+.cache/
+
+# Local secrets and tool configs (NEVER commit real API keys)
+opencode.json
+opencode.jsonc
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Runtime serial / transfer logs and local data (may contain sensitive payloads)
+*.log
+*.log.*
+*.jsonl
+serial.log*
+logs/
+*.pid
+*.tmp
+*.bak
+*.orig
+*.backup
+
+# Firmware / downloaded test artifacts
+*.uploading
+firmware.bin
+*.fw.bin
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

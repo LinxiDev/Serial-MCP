@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#191a1b" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fafafd" media="(prefers-color-scheme: light)">
+  <meta name="description" content="Serial MCP 控制台：在浏览器中连接串口，并通过局域网 MCP / REST 接口调用。">
+  <title>Serial MCP</title>
+  <link rel="icon" href="/static/favicon.svg?v=2026" type="image/svg+xml">
+  <script>
+    /* 在样式渲染前确定主题，避免亮色系统下出现暗色闪烁 */
+    (function () {
+      try {
+        var saved = localStorage.getItem('serial-mcp:theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body data-connected="false">
+
+  <!-- 图标符号 -->
+  <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></symbol>
+    <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M12 4v15"/><path d="M7 14l5 5 5-5"/><path d="M5 4h14"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l5.2 2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18L3 9.5z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20h7M12 16.5V20"/><path d="M9 10.2a3 3 0 1 1 4.3 2.7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1.5l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.5l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.2-4.4L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.2 4.4L20 15.5"/><path d="M20 20v-4.5h-4.5"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></symbol>
+  </svg>
+
+  <div class="page">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="/static/favicon.svg?v=2026" width="26" height="26" alt="">
+        <h1>Serial MCP</h1>
+        <span class="brand-version mono" id="versionLabel">v0.1.0</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn theme-btn" id="themeBtn" title="外观：跟随系统（点击切换）" aria-label="切换外观主题">
+          <svg class="icon"><use id="themeIconUse" href="#i-auto"/></svg>
+        </button>
+        <div class="status-pill" id="serialPill" role="status" aria-live="polite" hidden>
+          <span class="pill-dot"></span>
+          <span id="serialPillText">串口未连接</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-top" id="guideBtnTop">
+          <svg class="icon"><use href="#i-book"/></svg>
+          <span>接入指南</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 工作区：上方紧凑串口设置，下方大尺寸实时终端（控制线与计数位于终端标题栏右侧） -->
+    <main class="workspace">
+
+      <!-- 连接设置 -->
+      <section class="panel connection-panel" aria-labelledby="connectionTitle">
+        <div class="panel-head">
+          <h2 id="connectionTitle">串口设置</h2>
+          <div class="panel-head-actions">
+            <button type="button" class="btn btn-mini btn-ghost conn-collapse-btn" id="connCollapseBtn" hidden>收起</button>
+          </div>
+        </div>
+
+        <div class="conn-collapsed" id="connCollapsed" hidden>
+          <span class="port-chip mono is-online" id="connCollapsedChip">未连接</span>
+          <button type="button" class="btn btn-mini btn-ghost" id="connExpandBtn">展开设置</button>
+          <button type="button" class="btn btn-mini btn-danger" id="connCollapsedDisconnectBtn">断开</button>
+        </div>
+
+        <div class="conn-body">
+        <form id="connectionForm" novalidate>
+          <div class="conn-fields">
+          <div class="field conn-port">
+            <div class="field-label-row">
+              <label for="portInput">端口</label>
+              <span class="field-hint-inline" id="portMeta">正在扫描串口…</span>
+            </div>
+            <div class="combobox" id="portCombobox">
+              <input id="portInput" name="port" type="text" class="mono" autocomplete="off" spellcheck="false" placeholder="请选择串口" role="combobox" aria-autocomplete="none" aria-haspopup="listbox" aria-expanded="false" aria-controls="portListbox" readonly>
+              <button type="button" class="combobox-toggle" id="portDropdownBtn" aria-label="展开串口列表" aria-haspopup="listbox" aria-expanded="false" aria-controls="portMenu" title="展开串口列表">
+                <svg class="icon"><use href="#i-chevron"/></svg>
+              </button>
+              <div class="combobox-menu" id="portMenu" hidden>
+                <div class="combobox-options" id="portListbox" role="listbox" aria-label="扫描到的串口"></div>
+                <div class="combobox-foot">列表来自自动扫描，点击右侧箭头可刷新</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field conn-baud">
+            <div class="field-label-row">
+              <label for="baudrateInput">波特率</label>
+            </div>
+            <div class="combobox" id="baudCombobox">
+              <input id="baudrateInput" name="baudrate" type="text" inputmode="numeric" class="mono" autocomplete="off" spellcheck="false" placeholder="选择或输入波特率" role="combobox" aria-autocomplete="none" aria-haspopup="listbox" aria-expanded="false" aria-controls="baudListbox">
+              <button type="button" class="combobox-toggle" id="baudDropdownBtn" aria-label="展开常用波特率" aria-haspopup="listbox" aria-expanded="false" aria-controls="baudMenu" title="展开常用波特率">
+                <svg class="icon"><use href="#i-chevron"/></svg>
+              </button>
+              <div class="combobox-menu" id="baudMenu" hidden>
+                <div class="combobox-options" id="baudListbox" role="listbox" aria-label="常用波特率">
+                  <button type="button" class="baud-option" role="option" id="baudOpt-300" data-baud="300" aria-selected="false" tabindex="-1">300</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-600" data-baud="600" aria-selected="false" tabindex="-1">600</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-1200" data-baud="1200" aria-selected="false" tabindex="-1">1200</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-2400" data-baud="2400" aria-selected="false" tabindex="-1">2400</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-4800" data-baud="4800" aria-selected="false" tabindex="-1">4800</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-9600" data-baud="9600" aria-selected="false" tabindex="-1">9600</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-14400" data-baud="14400" aria-selected="false" tabindex="-1">14400</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-19200" data-baud="19200" aria-selected="false" tabindex="-1">19200</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-28800" data-baud="28800" aria-selected="false" tabindex="-1">28800</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-38400" data-baud="38400" aria-selected="false" tabindex="-1">38400</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-57600" data-baud="57600" aria-selected="false" tabindex="-1">57600</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-76800" data-baud="76800" aria-selected="false" tabindex="-1">76800</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-115200" data-baud="115200" aria-selected="false" tabindex="-1">115200</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-128000" data-baud="128000" aria-selected="false" tabindex="-1">128000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-230400" data-baud="230400" aria-selected="false" tabindex="-1">230400</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-250000" data-baud="250000" aria-selected="false" tabindex="-1">250000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-256000" data-baud="256000" aria-selected="false" tabindex="-1">256000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-460800" data-baud="460800" aria-selected="false" tabindex="-1">460800</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-500000" data-baud="500000" aria-selected="false" tabindex="-1">500000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-576000" data-baud="576000" aria-selected="false" tabindex="-1">576000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-921600" data-baud="921600" aria-selected="false" tabindex="-1">921600</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-1000000" data-baud="1000000" aria-selected="false" tabindex="-1">1000000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-1500000" data-baud="1500000" aria-selected="false" tabindex="-1">1500000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-2000000" data-baud="2000000" aria-selected="false" tabindex="-1">2000000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-3000000" data-baud="3000000" aria-selected="false" tabindex="-1">3000000</button>
+                  <button type="button" class="baud-option" role="option" id="baudOpt-4000000" data-baud="4000000" aria-selected="false" tabindex="-1">4000000</button>
+                </div>
+                <div class="combobox-foot">也可直接输入 1 ~ 12000000 的自定义整数</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field conn-bytes">
+            <label for="bytesizeSelect">数据位</label>
+            <select id="bytesizeSelect" name="bytesize">
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8" selected>8</option>
+            </select>
+          </div>
+          <div class="field conn-parity">
+            <label for="paritySelect">校验位</label>
+            <select id="paritySelect" name="parity">
+              <option value="N" selected>N-无</option>
+              <option value="E">E-偶</option>
+              <option value="O">O-奇</option>
+              <option value="M">M-Mark</option>
+              <option value="S">S-Space</option>
+            </select>
+          </div>
+          <div class="field conn-stopbits">
+            <label for="stopbitsSelect">停止位</label>
+            <select id="stopbitsSelect" name="stopbits">
+              <option value="1" selected>1</option>
+              <option value="1.5">1.5</option>
+              <option value="2">2</option>
+            </select>
+          </div>
+
+          <details class="advanced conn-advanced" id="advancedBox">
+            <summary>
+              <span>流控与高级选项</span>
+              <span class="summary-tags" id="flowSummary">无流控</span>
+            </summary>
+            <div class="flow-options">
+              <label class="check-row">
+                <input type="checkbox" id="rtsctsInput">
+                <span class="check-box" aria-hidden="true"></span>
+                <span class="check-text"><strong>RTS / CTS</strong><small>硬件流控</small></span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="xonxoffInput">
+                <span class="check-box" aria-hidden="true"></span>
+                <span class="check-text"><strong>XON / XOFF</strong><small>软件流控</small></span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="dsrdtrInput">
+                <span class="check-box" aria-hidden="true"></span>
+                <span class="check-text"><strong>DSR / DTR</strong><small>硬件流控（较少使用）</small></span>
+              </label>
+              <p class="field-hint">多数 USB 转串口设备保持全部关闭即可；开启后若无法收发，请检查设备是否真的需要流控。</p>
+            </div>
+          </details>
+
+          <div class="conn-connect-wrap">
+            <button type="submit" class="btn btn-primary btn-connect" id="connectBtn">
+              <svg class="icon"><use href="#i-link"/></svg>
+              <span id="connectBtnLabel">连接串口</span>
+            </button>
+          </div>
+          </div>
+        </form>
+        <div class="file-entry">
+          <button type="button" class="btn btn-ghost file-open-btn" id="fileOpenBtn" aria-haspopup="dialog" aria-controls="fileModal" title="打开固件文件管理（HTTP 上传下载 / TFTP）">
+            <svg class="icon"><use id="fileOpenIconUse" href="#i-files"/></svg>
+            <span>固件文件</span>
+            <span class="file-count mono" id="fileCount">0</span>
+          </button>
+        </div>
+        </div>
+      </section>
+
+      <!-- 实时终端 -->
+      <section class="panel terminal-panel" aria-labelledby="terminalTitle">
+        <div class="terminal-head">
+          <div class="terminal-head-main">
+            <div class="terminal-title-wrap">
+              <h2 id="terminalTitle">实时收发</h2>
+              <span class="port-chip mono" id="activePortChip" hidden></span>
+              <span class="terminal-input-hint" id="terminalInputHint" title="连接后点击终端区域即可直接键盘输入，按键实时发送；Enter 发送 CR，支持方向键、Ctrl 组合键与粘贴">点击终端直接输入</span>
+              <div class="live-indicator" id="liveIndicator" data-state="offline">
+                <span class="live-dot"></span>
+                <span id="liveText">实时通道连接中…</span>
+              </div>
+            </div>
+            <div class="terminal-signals">
+              <div class="signal-inline">
+                <span class="signal-name">DTR</span>
+                <button type="button" class="switch" id="dtrToggle" role="switch" aria-checked="false" aria-label="切换 DTR" title="控制 DTR 信号线" disabled>
+                  <span class="switch-track"><span class="switch-knob"><span class="switch-state" id="dtrState">—</span></span></span>
+                </button>
+              </div>
+              <div class="signal-inline">
+                <span class="signal-name">RTS</span>
+                <button type="button" class="switch" id="rtsToggle" role="switch" aria-checked="false" aria-label="切换 RTS" title="控制 RTS 信号线" disabled>
+                  <span class="switch-track"><span class="switch-knob"><span class="switch-state" id="rtsState">—</span></span></span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="terminal-stats">
+            <span class="head-divider" aria-hidden="true"></span>
+            <div class="term-stat stat-rx" title="本次会话接收字节数">
+              <span class="led led-rx" aria-hidden="true"></span>
+              <span class="stat-label">RX 接收</span>
+              <span class="stat-value mono" id="rxStat">0 B</span>
+            </div>
+            <div class="term-stat stat-tx" title="本次会话发送字节数">
+              <span class="led led-tx" aria-hidden="true"></span>
+              <span class="stat-label">TX 发送</span>
+              <span class="stat-value mono" id="txStat">0 B</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="terminal-toolbar">
+          <div class="segmented" id="viewSwitch" role="group" aria-label="终端显示模式">
+            <button type="button" id="viewTerminalBtn" class="seg-btn is-active" aria-pressed="true" title="连续流交互终端，适合 TTL 实时交互输出">终端</button>
+            <button type="button" id="viewLogBtn" class="seg-btn" aria-pressed="false" title="按收发事件逐条显示时间戳、方向与来源">日志</button>
+            <button type="button" id="viewHexBtn" class="seg-btn" aria-pressed="false" title="按收发事件逐条显示 HEX">HEX</button>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="tool-btn is-active" id="timestampToggle" aria-pressed="true" disabled title="终端模式为连续流输出，不逐条显示时间戳（切换到日志或 HEX 可用）">
+              <svg class="icon"><use href="#i-clock"/></svg><span>时间戳</span>
+            </button>
+            <button type="button" class="tool-btn is-active" id="autoscrollToggle" aria-pressed="true" title="收到新数据时自动滚动到底部">
+              <svg class="icon"><use href="#i-scroll"/></svg><span>自动滚动</span>
+            </button>
+            <button type="button" class="tool-btn automation-badge" id="automationBadge" hidden title="周期发送运行中，点击停止">
+              <span class="auto-dot"></span><span id="automationBadgeText">自动化运行中</span>
+            </button>
+          </div>
+          <div class="toolbar-spacer"></div>
+          <div class="toolbar-group">
+            <button type="button" class="tool-btn" id="pauseBtn" aria-pressed="false" title="暂停或继续刷新终端显示">
+              <svg class="icon"><use href="#i-pause" id="pauseIconUse"/></svg><span id="pauseBtnText">暂停</span>
+            </button>
+            <button type="button" class="tool-btn" id="copyBtn" title="复制终端内容">
+              <svg class="icon"><use href="#i-copy"/></svg><span>复制</span>
+            </button>
+            <button type="button" class="tool-btn" id="exportBtn" title="导出为文本日志">
+              <svg class="icon"><use href="#i-download"/></svg><span>导出</span>
+            </button>
+            <button type="button" class="tool-btn tool-danger" id="clearBtn" title="清空终端显示">
+              <svg class="icon"><use href="#i-trash"/></svg><span>清空</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="terminal-filterbar" id="filterBar">
+          <label class="search-field" for="searchInput">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="searchInput" type="text" placeholder="搜索终端内容（文本 / HEX 关键词）" autocomplete="off" spellcheck="false" aria-label="搜索终端内容">
+            <button type="button" class="search-clear" id="searchClearBtn" hidden aria-label="清除搜索" title="清除搜索">×</button>
+          </label>
+          <div class="segmented segmented-sm direction-filter" id="directionFilter" role="group" aria-label="按方向过滤">
+            <button type="button" class="seg-btn is-active" data-direction="all" aria-pressed="true">全部</button>
+            <button type="button" class="seg-btn" data-direction="rx" aria-pressed="false">RX</button>
+            <button type="button" class="seg-btn" data-direction="tx" aria-pressed="false">TX</button>
+          </div>
+          <span class="filter-count" id="filterCount">共 0 条</span>
+        </div>
+
+        <div class="terminal" id="terminal" role="log" aria-label="实时串口终端，连接后可直接键盘输入" tabindex="0">
+          <div class="terminal-empty" id="terminalEmpty">
+            <div class="empty-glyph" aria-hidden="true">
+              <svg class="icon"><use href="#i-terminal"/></svg>
+            </div>
+            <p class="empty-title" id="emptyTitle">请先连接串口</p>
+            <p class="empty-desc" id="emptyDesc">选择端口与参数并连接后，设备收发的数据会实时显示在这里。<br>网页与局域网 MCP 共用同一个串口连接。</p>
+          </div>
+          <div class="log-list" id="logList"></div>
+          <div class="paused-banner" id="pausedBanner" hidden>
+            <span class="paused-dot"></span>
+            <span id="pausedText">已暂停显示</span>
+            <button type="button" class="btn btn-mini" id="resumeBtn">继续显示</button>
+          </div>
+          <button type="button" class="scroll-bottom-btn" id="scrollBottomBtn" hidden title="滚动到最新数据">
+            <svg class="icon"><use href="#i-scroll"/></svg><span id="scrollBottomText">回到底部</span>
+          </button>
+        </div>
+
+        <div class="composer">
+          <div class="quick-row">
+            <span class="quick-label">快捷指令</span>
+            <div class="quick-chips is-offline" id="quickChips"></div>
+            <div class="quick-actions">
+              <button type="button" class="chip chip-add" id="addQuickBtn">
+                <svg class="icon"><use href="#i-plus"/></svg><span>添加</span>
+              </button>
+              <button type="button" class="chip chip-toggle" id="composerToggleBtn" aria-expanded="false" aria-controls="composerBox" title="展开文本 / HEX / 多行命令行发送">
+                <svg class="icon"><use href="#i-send"/></svg><span id="composerToggleText">高级发送</span>
+              </button>
+            </div>
+          </div>
+          <form class="quick-form" id="quickForm" hidden>
+            <input id="quickEditIndex" type="hidden" value="-1">
+            <input id="quickInput" type="text" maxlength="200" placeholder="输入指令，例如 AT+GMR 或 HEX 字节" title="快捷指令内容；文本支持转义 \r \n \t \xHH \\，切换文本 / HEX 自动转换显示" autocomplete="off" spellcheck="false">
+            <select id="quickFormatSelect" aria-label="快捷指令格式" title="快捷指令发送格式（切换时自动转换内容显示）">
+              <option value="text">文本</option>
+              <option value="hex">HEX</option>
+            </select>
+            <select id="quickEndingSelect" aria-label="快捷指令结尾符号" title="快捷指令自身固定的结尾符号（与高级发送相互独立）">
+              <option value="none" selected>不追加</option>
+              <option value="lf">LF 换行 (\n)</option>
+              <option value="crlf">CRLF 回车换行 (\r\n)</option>
+              <option value="cr">CR 回车 (\r)</option>
+            </select>
+            <input id="quickCount" type="number" class="mono quick-num" min="0" max="1000000" step="1" placeholder="次数 (0=一直)" aria-label="周期发送次数（与周期同时留空为单次指令）" title="周期发送次数；留空或 0 在周期指令中表示一直发送；次数与周期同时留空表示单次指令">
+            <input id="quickInterval" type="number" class="mono quick-num quick-period-num" min="1" max="3600000" step="1" placeholder="周期 ms" aria-label="周期发送间隔（毫秒，与次数同时留空表示单次指令）" title="周期发送间隔（1 ~ 3600000 ms）；填写后为周期指令；次数与周期同时留空表示单次指令（点击发送一次）">
+            <button type="submit" class="btn btn-mini btn-primary" id="quickSaveBtn">保存</button>
+            <button type="button" class="btn btn-mini btn-ghost" id="quickCancel">取消</button>
+          </form>
+
+          <div class="composer-box" id="composerBox" hidden>
+            <div class="composer-head">
+              <div class="segmented segmented-sm" id="formatSwitch" role="group" aria-label="发送格式">
+                <button type="button" id="formatTextBtn" class="seg-btn is-active" aria-pressed="true">文本</button>
+                <button type="button" id="formatHexBtn" class="seg-btn" aria-pressed="false">HEX</button>
+              </div>
+              <span class="byte-preview mono" id="bytePreview">0 B</span>
+            </div>
+            <textarea id="sendInput" rows="2" placeholder="输入要发送的文本，Enter 发送，Shift + Enter 换行，Ctrl + ↑ / ↓ 浏览历史" spellcheck="false" autocomplete="off" aria-label="发送内容"></textarea>
+            <div class="composer-actions">
+              <label class="inline-field" for="lineEndingSelect">
+                <span>结尾符号</span>
+                <select id="lineEndingSelect" title="发送内容末尾追加的结尾符号">
+                  <option value="none" selected>不追加</option>
+                  <option value="lf">LF 换行 (\n)</option>
+                  <option value="crlf">CRLF 回车换行 (\r\n)</option>
+                  <option value="cr">CR 回车 (\r)</option>
+                </select>
+              </label>
+              <span class="send-kbd" title="Shift + Enter 换行"><kbd>Enter</kbd><span>发送</span><span class="kbd-sep">·</span><kbd>Shift</kbd><span>+</span><kbd>Enter</kbd><span>换行</span></span>
+              <button type="button" class="btn btn-send" id="sendBtn" title="发送（Enter），换行（Shift + Enter）" disabled>
+                <span id="sendBtnText">发送</span>
+                <svg class="icon"><use href="#i-send"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <!-- 固件文件弹窗 -->
+  <div class="modal-backdrop" id="fileModal" hidden>
+    <div class="modal-card modal-files" role="dialog" aria-modal="true" aria-labelledby="fileModalTitle">
+      <div class="guide-head">
+        <h2 id="fileModalTitle">固件文件</h2>
+        <span class="file-panel-count" id="filePanelCount">0 个文件</span>
+        <div class="file-modal-head-actions">
+          <button type="button" class="btn btn-mini btn-ghost file-log-btn" id="fileTransferLogBtn" title="查看上传 / 下载传输日志" aria-haspopup="dialog" aria-controls="transferLogModal">查看日志</button>
+          <button type="button" class="icon-btn" id="fileRefreshBtn" title="刷新文件列表" aria-label="刷新文件列表">
+            <svg class="icon"><use href="#i-refresh"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="fileModalCloseBtn" title="关闭" aria-label="关闭固件文件">
+            <svg class="icon"><use href="#i-x"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="file-modal-body">
+        <div class="file-dir-row">
+          <label for="fileDirInput">目录</label>
+          <input id="fileDirInput" type="text" class="mono" spellcheck="false" autocomplete="off" placeholder="输入目录路径">
+          <button type="button" class="btn btn-sm btn-ghost" id="fileDirApplyBtn" title="应用目录">应用</button>
+          <button type="button" class="btn btn-sm btn-primary" id="fileUploadBtn" title="通过 HTTP 上传文件到当前目录">上传文件</button>
+          <input type="file" id="fileInput" hidden multiple>
+        </div>
+        <div class="file-filter-card" id="fileFilterCard">
+          <div class="file-filter-head">
+            <div class="file-filter-heading">
+              <span class="file-filter-title" id="fileFilterTitle">允许上传的文件类型</span>
+              <span class="file-filter-summary" id="fileFilterSummary">已允许 0 种格式</span>
+              <span class="file-filter-status" id="fileFilterStatus" role="status" aria-live="polite"></span>
+            </div>
+            <div class="file-filter-actions">
+              <button type="button" class="switch file-filter-switch" id="fileAllowAllToggle" role="switch" aria-checked="false" title="允许上传任意类型的文件（不过滤扩展名）">
+                <span>允许所有文件</span>
+                <span class="switch-track"><span class="switch-knob"></span></span>
+              </button>
+              <button type="button" class="btn btn-mini btn-ghost" id="fileExtResetBtn" title="恢复默认固件文件类型">恢复默认</button>
+            </div>
+          </div>
+          <div class="file-filter-tags" id="fileExtTags" role="group" aria-labelledby="fileFilterTitle"></div>
+        </div>
+        <p class="file-tools-message" id="fileMessage" role="status" aria-live="polite"></p>
+        <div class="file-transfers" id="fileTransfers" hidden>
+          <div class="file-transfers-title">传输进度 <span class="file-transfers-hint">仅显示进行中 · 来源 IP · 传输方式</span></div>
+          <div class="file-transfers-list" id="fileTransfersList"></div>
+        </div>
+        <div class="file-panel-addrs">
+          <div class="file-addr-row">
+            <span class="file-addr-label">HTTP</span>
+            <code class="mono" id="fileHttpBase">-</code>
+          </div>
+          <div class="file-addr-row">
+            <span class="file-addr-label">TFTP</span>
+            <code class="mono" id="fileTftpBase">-</code>
+          </div>
+        </div>
+        <div class="file-list" id="fileList"></div>
+        <div class="file-empty" id="fileEmpty" hidden>当前目录暂无文件，点击「上传文件」添加固件文件</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 传输日志弹窗 -->
+  <div class="modal-backdrop" id="transferLogModal" hidden>
+    <div class="modal-card modal-transfer-log" role="dialog" aria-modal="true" aria-labelledby="transferLogTitle">
+      <div class="guide-head">
+        <h2 id="transferLogTitle">传输日志</h2>
+        <span class="file-panel-count" id="transferLogCount">0 条</span>
+        <div class="file-modal-head-actions">
+          <button type="button" class="icon-btn" id="transferLogRefreshBtn" title="刷新传输日志" aria-label="刷新传输日志">
+            <svg class="icon"><use href="#i-refresh"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="transferLogCloseBtn" title="关闭" aria-label="关闭传输日志">
+            <svg class="icon"><use href="#i-x"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="transfer-log-body">
+        <p class="transfer-log-hint">保留最近 200 条上传 / 下载记录（含已完成、失败、取消）；进行中的任务同时显示在「传输进度」。</p>
+        <div class="transfer-log-list" id="transferLogList"></div>
+        <div class="file-empty" id="transferLogEmpty" hidden>暂无传输日志</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 访问密钥弹窗 -->
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="modal-card modal-auth" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <div class="auth-icon" aria-hidden="true">
+        <svg class="icon"><use href="#i-lock"/></svg>
+      </div>
+      <h2 id="authTitle">需要访问密钥</h2>
+      <p class="modal-desc">服务已启用 API Key 保护。请输入启动服务时通过 <code>--api-key</code> 或 <code>SERIAL_MCP_API_KEY</code> 设置的访问密钥。</p>
+      <form id="authForm" novalidate>
+        <label class="sr-only" for="authInput">访问密钥</label>
+        <input id="authInput" type="password" class="auth-input mono" placeholder="输入访问密钥" autocomplete="current-password" spellcheck="false">
+        <p class="auth-error" id="authError" role="alert"></p>
+        <label class="check-row check-row-compact">
+          <input type="checkbox" id="authRemember" checked>
+          <span class="check-box" aria-hidden="true"></span>
+          <span class="check-text"><strong>在此浏览器记住密钥</strong></span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-connect" id="authSubmitBtn">验证并进入</button>
+      </form>
+      <p class="modal-footnote">密钥仅保存在当前浏览器，用于 REST 请求头与 WebSocket 鉴权，不会发送到其他位置。</p>
+    </div>
+  </div>
+
+  <!-- 接入指南弹窗：所有接入配置、接口说明与提示集中在这里 -->
+  <div class="modal-backdrop" id="guideModal" hidden>
+    <div class="modal-card modal-guide" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+      <div class="guide-head">
+        <h2 id="guideTitle">接入指南</h2>
+        <button type="button" class="icon-btn" id="guideCloseBtn" aria-label="关闭接入指南">
+          <svg class="icon"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <div class="guide-tabs" role="tablist" aria-label="接入方式与提示">
+        <button type="button" class="guide-tab is-active" role="tab" aria-selected="true" data-tab="mcp">MCP 客户端</button>
+        <button type="button" class="guide-tab" role="tab" aria-selected="false" data-tab="rest">REST / WebSocket</button>
+        <button type="button" class="guide-tab" role="tab" aria-selected="false" data-tab="tips">使用提示</button>
+      </div>
+      <div class="guide-body">
+        <div class="guide-panel" id="guideTabMcp" role="tabpanel">
+          <div class="guide-endpoint-card">
+            <div class="sub-label-row">
+              <span class="sub-label">MCP 端点地址</span>
+            </div>
+            <select id="mcpUrlSelect" class="url-select mono" aria-label="选择 MCP 访问地址"></select>
+          </div>
+
+          <h3>客户端配置</h3>
+          <div class="guide-mode-row">
+            <label for="mcpModeSelect">使用模式</label>
+            <select id="mcpModeSelect" class="url-select mode-select mono" aria-label="选择使用模式">
+              <option value="http" selected>Streamable HTTP 模式</option>
+              <option value="stdio">STDIO 模式</option>
+            </select>
+          </div>
+          <div id="mcpHttpConfig">
+            <div class="code-wrap">
+              <button type="button" class="icon-btn copy-btn code-copy" data-copy-target="mcpSnippetCode" data-copy-label="McpServer 配置" title="复制 McpServer 配置" aria-label="复制 McpServer 配置"><svg class="icon"><use href="#i-copy"/></svg></button>
+              <pre class="code-block"><code id="mcpSnippetCode" class="mono">加载中…</code></pre>
+            </div>
+          </div>
+          <div id="mcpStdioConfig" hidden>
+            <div class="code-wrap">
+              <button type="button" class="icon-btn copy-btn code-copy" data-copy-target="guideStdioConfig" data-copy-label="Stdio 配置" title="复制 Stdio 配置" aria-label="复制 Stdio 配置"><svg class="icon"><use href="#i-copy"/></svg></button>
+              <pre class="code-block"><code id="guideStdioConfig" class="mono"></code></pre>
+            </div>
+          </div>
+
+          <h3>用 curl 验证</h3>
+          <div class="code-wrap">
+            <button type="button" class="icon-btn copy-btn code-copy" data-copy-target="guideMcpCurl" data-copy-label="curl 示例" title="复制 curl 示例" aria-label="复制 curl 示例"><svg class="icon"><use href="#i-copy"/></svg></button>
+            <pre class="code-block"><code id="guideMcpCurl" class="mono"></code></pre>
+          </div>
+          <p class="guide-hint">Windows PowerShell 中请使用 <code>curl.exe</code>，或直接使用支持 MCP 的客户端 / Python 的 <code>httpx</code> 发送同样请求。需要交互式会话的客户端会自动完成 <code>initialize</code> 握手。</p>
+
+          <h3>MCP 资源说明</h3>
+          <div class="tool-tags">
+            <span class="tool-tag mono">serial_list_ports</span>
+            <span class="tool-tag mono">serial_open</span>
+            <span class="tool-tag mono">serial_write</span>
+            <span class="tool-tag mono">serial_write_burst</span>
+            <span class="tool-tag mono">serial_write_cycle</span>
+            <span class="tool-tag mono">serial_stop_cycle</span>
+            <span class="tool-tag mono">serial_write_periodic</span>
+            <span class="tool-tag mono">serial_stop_periodic</span>
+            <span class="tool-tag mono">serial_read</span>
+            <span class="tool-tag mono">serial_close</span>
+            <span class="tool-tag mono">serial_status</span>
+            <span class="tool-tag mono">serial_configure</span>
+            <span class="tool-tag mono">serial_set_control</span>
+            <span class="tool-tag mono">serial_flush</span>
+            <span class="tool-tag mono">files_list</span>
+            <span class="tool-tag mono">files_info</span>
+            <span class="tool-tag mono">files_delete</span>
+            <span class="tool-tag mono">files_set_directory</span>
+            <span class="tool-tag mono">files_set_upload_filter</span>
+            <span class="tool-tag mono">files_upload</span>
+            <span class="tool-tag mono">files_download</span>
+          </div>
+          <p class="guide-hint">资源：<code>serial://status</code>、<code>serial://ports</code>、<code>files://list</code>（固件目录 / 文件列表 / HTTP 与 TFTP 地址 / TFTP 状态）。<code>serial_read</code> 默认只返回上次读取后的新数据，返回的 <code>next_offset</code> 可用于精确续读；二进制协议请优先解析 <code>hex</code> 字段。文件工具可查看固件目录 / 文件列表与 HTTP、TFTP 下载地址，并支持上传（文本 / Base64，受允许上传类型过滤限制）、下载读取、删除文件、切换目录与设置上传类型过滤；文件变化、传输进度与传输日志会实时推送到 Web 弹窗。</p>
+        </div>
+
+        <div class="guide-panel" id="guideTabRest" role="tabpanel" hidden>
+          <h3>REST API</h3>
+          <p>基础地址：<code data-fill="base-url">-</code>。所有接口返回 JSON，错误时返回 <code>{"ok": false, "error": "..."}</code>。启用访问密钥后，请在请求头携带 <code>X-API-Key</code> 或 <code>Authorization: Bearer &lt;key&gt;</code>。</p>
+          <div class="table-wrap">
+            <table class="endpoint-table">
+              <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/ports</code></td><td>列出串口设备与当前活动端口</td></tr>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/serial/status</code></td><td>连接状态、参数、计数与读游标</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/open</code></td><td><code>{"port":"COM3","baudrate":115200}</code></td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/write</code></td><td><code>{"data":"AT","line_ending":"crlf"}</code>，HEX 加 <code>"format":"hex"</code>，可选 <code>"source"</code> 来源标识</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/write_burst</code></td><td>高频批量发送：<code>data + repeat</code> 或 <code>frames</code> 列表；<code>interval_ms=0</code> 连续最快，<code>&gt;0</code> 服务端精确定时</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/write_cycle</code></td><td>周期指令 / 周期序列：<code>steps</code>（每步 data / format / line_ending / delay_ms）+ <code>repeat</code> + <code>period_ms</code>（相邻两组开始间隔，毫秒级）</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/cycle/stop</code></td><td>请求停止正在运行的周期指令</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/periodic</code></td><td>后台周期发送：<code>data</code> + <code>period_ms</code>（1~3600000）+ <code>count</code>（0=一直发送）+ format / line_ending</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/periodic/stop</code></td><td>停止后台周期发送</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/read</code></td><td><code>{"timeout":1,"since_offset":0}</code>，不传偏移用共享游标</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/close</code></td><td>关闭串口</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/configure</code></td><td>热修改波特率、数据位、校验位、停止位、流控</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/control</code></td><td><code>{"dtr":true,"rts":false}</code></td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/flush</code></td><td><code>{"which":"input"}</code> / <code>output</code> / <code>both</code></td></tr>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/serial/history</code></td><td>最近收发事件，支持 <code>after_id</code>、<code>limit</code>；事件含 <code>source</code> / <code>port</code></td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/serial/history/clear</code></td><td>清空服务端收发历史并通知所有 WebSocket 终端同步清空</td></tr>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/files</code></td><td>列出固件文件、当前目录、允许上传类型、HTTP / TFTP 下载地址与最近 200 条传输记录（含 <code>client_ip</code> / <code>method</code>）</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/files/upload</code></td><td>HTTP 上传文件（multipart 字段名 <code>file</code>）到当前目录；不允许的扩展名返回 400</td></tr>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/files/download/{filename}</code></td><td>通过 HTTP 下载文件（流式返回并推送传输进度事件）</td></tr>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/files/config</code> / <span class="method post">POST</span></td><td>查看或修改文件目录与上传过滤：<code>{"directory":"..."}</code>（留空恢复默认下载目录）、<code>{"upload_extensions":".bin,.hex"}</code>（字符串或列表，<code>*</code> 允许所有，空字符串恢复默认，显式空列表 <code>[]</code> 表示不允许任何类型）</td></tr>
+                <tr><td><span class="method post">POST</span></td><td><code>/api/files/write</code></td><td>文本 / Base64 写入文件：<code>{"filename":"fw.bin","data":"...","format":"base64"}</code></td></tr>
+                <tr><td><span class="method get">GET</span></td><td><code>/api/files/read/{filename}</code></td><td>以 Base64 读取文件内容（单次上限 16 MB，MCP 使用）</td></tr>
+                <tr><td><span class="method ws">WS</span></td><td><code>/ws/terminal</code></td><td>实时事件流；启用密钥时连接后先发送 <code>{"type":"auth","token":"..."}</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>curl 示例</h3>
+          <div class="code-wrap">
+            <button type="button" class="icon-btn copy-btn code-copy" data-copy-target="guideRestCurl" data-copy-label="REST 示例" title="复制 REST 示例" aria-label="复制 REST 示例"><svg class="icon"><use href="#i-copy"/></svg></button>
+            <pre class="code-block"><code id="guideRestCurl" class="mono"></code></pre>
+          </div>
+          <p class="guide-hint">完整字段与响应结构可查看 <a href="/docs" id="guideDocsLink" target="_blank" rel="noopener">Swagger UI</a> 或 <a href="/openapi.json" id="guideOpenApiLink" target="_blank" rel="noopener">/openapi.json</a>。健康检查 <code>GET /api/health</code> 无需访问密钥。</p>
+        </div>
+
+        <div class="guide-panel" id="guideTabTips" role="tabpanel" hidden>
+          <h3>使用提示</h3>
+          <ul class="tips-list">
+            <li><strong>网页与 MCP 实时同步</strong><span>网页、局域网 HTTP MCP / REST 与 OpenCode 本地 stdio MCP 共用同一个串口连接和事件流。无论从页面还是任意一种 MCP 入口收发数据、开关串口，其他端都会实时更新；新打开或刷新页面会回放最近 300 条收发记录。</span></li>
+            <li><strong>自动启动与端口</strong><span>OpenCode 打开项目时会通过本地 stdio 自动拉起内嵌 Web / 局域网服务（默认 8765）；关闭 OpenCode 后 stdio 收到 EOF 自动退出，内嵌 HTTP 服务、串口句柄和日志随之释放，父进程异常退出也有看门狗兜底，不会残留后台进程。若端口已有独立服务，stdio 会自动代理过去，退出时不影响该独立服务。</span></li>
+            <li><strong>一端口一连接</strong><span>同一时间只支持一个串口连接，切换端口前先断开；多个标签页会同时收到同一份实时数据。</span></li>
+            <li><strong>终端直接键盘输入</strong><span>连接后点击下方终端区域即可直接键盘输入，按键实时发送，无需输入框再点发送：可打印字符按 UTF-8 发送，<code>Enter</code> 发送 CR（<code>\\r</code>），<code>Backspace</code> 发送 DEL，支持 <code>Tab</code> / <code>Esc</code> / 方向键 / Home / End / F1~F12、<code>Ctrl+A~Z</code> 组合键、<code>Alt+键</code>（ESC 前缀）以及多行粘贴；输入由设备回显，终端中不会重复显示逐键 TX 行（来源记为「终端输入」）。需要 HEX / 多行命令行发送时可展开「高级发送」。</span></li>
+            <li><strong>终端 / 日志 / HEX 视图</strong><span>默认「终端」视图把连续 RX 输出合并为实时交互终端，自动处理 CR / LF / CRLF 换行、退格、Tab 与常见 ANSI 转义，适合 TTL 串口交互；其他来源（快捷指令、高级发送、MCP / REST 等）的 TX 以带来源标签的紧凑行穿插显示。需要逐条查看时间戳 / 方向时切换「日志」，二进制协议请切到「HEX」。</span></li>
+            <li><strong>二进制协议用 HEX</strong><span>文本解码不可逆，校验和、帧头等字节请以 HEX 视图为准；HEX 输入支持空格、逗号、连字符、<code>0x</code> / <code>\x</code> 前缀。</span></li>
+            <li><strong>MCP 读取规则</strong><span><code>serial_read</code> 默认只返回上次读取后的新数据，<code>next_offset</code> 可用于精确续读；二进制数据请解析返回的 <code>hex</code> 字段。</span></li>
+            <li><strong>高级发送与偏好</strong><span>点击快捷指令行右侧「高级发送」可展开文本 / HEX 命令行输入框：<code>Enter</code> 发送当前内容，<code>Shift + Enter</code> 换行，<code>Ctrl + ↑ / ↓</code> 浏览发送历史。发送格式（文本 / HEX）、结尾符号、最近 50 条发送历史和快捷指令都会保存在当前浏览器（触屏设备默认展开该输入框）。</span></li>
+            <li><strong>快捷指令增强</strong><span>每条快捷指令可单独设置文本 / HEX 格式、结尾符号（不追加 / LF / CRLF / CR，固定由快捷指令自身管理，与高级发送相互独立）、发送次数与周期（毫秒）；次数与周期默认均不填写，两者都留空保存为单次指令（点击触发一次、不显示时钟按钮），填写周期后为周期指令（支持点击触发一次和点击时钟按钮周期发送）；支持编辑和删除；切换文本 / HEX 时内容会自动转换显示（文本支持 <code>\r</code>、<code>\n</code>、<code>\t</code>、<code>\xHH</code>、<code>\\</code> 转义），HEX 指令会在保存前校验格式。快捷指令标签不显示「不追加」等结尾徽标；鼠标悬停在快捷指令上可查看详情卡片（名称 / 内容、格式、内容预览、每次发送字节数、结尾与周期），无需点编辑；内容预览按指令格式排序（文本指令先文本后 HEX，HEX 指令先 HEX 后转义文本）；内置指令与用户新增指令使用同一套标签与悬停展示逻辑。内置「TPLink中断」快捷指令：默认文本 <code>tpl\rslp\rtpl\r\x03\r</code>（对应 HEX <code>74 70 6C 0D 73 6C 70 0D 74 70 6C 0D 03 0D</code>，即 <code>tpl+CR</code>、<code>slp+CR</code>、<code>tpl+CR</code>、<code>Ctrl+C+CR</code> 一组 14 字节），周期 55 ms、次数 24；点击时钟小按钮即可开始。</span></li>
+            <li><strong>搜索、过滤与回到底部</strong><span>终端搜索同时匹配文本与 HEX（支持连续 HEX，如 <code>4F4B</code> 匹配 <code>4F 4B</code>），可只看 RX / TX；复制与导出按当前筛选结果输出。手动向上滚动会暂停自动跟随，并出现「回到底部 · N 条新数据」按钮。</span></li>
+            <li><strong>快捷指令周期发送</strong><span>周期发送已合并到快捷指令中：新增或编辑快捷指令时可设置发送次数和周期毫秒数；次数与周期默认均不填写：两者都留空保存为单次指令（点击触发一次，不显示时钟按钮），填写周期（必须为 1 ~ 3600000 的正整数，填 <code>0</code>、负数或非数字会被拒绝保存）后为周期指令，次数留空或填 <code>0</code> 表示一直发送、正整数表示发送指定次数，只填次数不填周期会被拒绝保存；周期指令支持点击指令触发一次，点击时钟小按钮开始周期发送（按钮变为停止图标后再点一次即可停止）。发送过程中终端与输出完全可见，不会弹出遮挡窗口；工具栏的「周期发送」徽标也会显示运行状态，点击徽标同样可停止。网页与 MCP 共用同一个服务端周期发送引擎：MCP 用 <code>serial_write_periodic</code> 启动（<code>count=0</code> 一直发送，<code>period_ms</code> 毫秒），用 <code>serial_stop_periodic</code> 停止；Web 快捷指令的时钟按钮同样调用服务端周期接口，任一端启动 / 停止 / 进度都会通过 WebSocket 实时同步到另一端，<code>serial_status</code> 的 <code>periodic</code> 字段显示当前状态。次数为 0 的任务：若由 Web 页面发起，所有 Web 页面 / 设备断开后服务端会自动停止，避免无限发送；通过 MCP / REST 发起的后台任务不依赖页面连接，只要串口仍连接就会继续运行（可随时用 <code>serial_stop_periodic</code> 或 Web 徽标停止）；串口断开、关闭或服务重启都会自动停止。发送记录来源标记为「周期」。</span></li>
+            <li><strong>固件文件 / HTTP / TFTP</strong><span>串口设置右侧只有一个「固件文件」按钮，点击打开文件管理弹窗：默认目录为当前用户的本机下载文件夹（Downloads），可在弹窗内填写自定义路径并点「应用」（留空点「应用」恢复默认）；「上传文件」通过 HTTP 上传固件，文件列表可下载到本机或删除文件；弹窗中只读展示 HTTP / TFTP 地址前缀，不提供单独的 HTTP / TFTP 复制按钮。上传 / 下载进行时「固件文件」按钮图标会切换为上传 / 下载状态并提示进度，文件行也会显示上传 / 下载图标与进度条，弹窗「传输进度」仅显示进行中的任务，并显示百分比、大小、来源 IP 与传输方式（HTTP 上传 / HTTP 下载 / TFTP 下载 / MCP 上传 / MCP 下载 / REST 上传 / REST 下载；MCP 进一步区分 HTTP MCP 与 stdio MCP，本机 stdio 直连显示「本机」）；上传（蓝色向上箭头）与下载（紫色向下箭头）的图标、颜色与进度条颜色不同，进行中 / 已完成 / 失败 / 已取消也各有独立颜色；完成 / 失败 / 取消后进度行自动消失，点击弹窗右上角「查看日志」可查看最近 200 条传输日志（时间、文件、大小、状态、来源 IP、传输方式与失败原因），日志随 WebSocket 实时更新。上传类型过滤默认允许固件常用扩展名（<code>.bin</code> <code>.hex</code> <code>.img</code> <code>.elf</code> <code>.uf2</code> <code>.fw</code> <code>.rom</code> <code>.axf</code> <code>.srec</code> <code>.zip</code> <code>.gz</code> <code>.tar</code> <code>.tgz</code> <code>.xz</code>），在弹窗内以标签展示当前允许的扩展名与末尾「+ 新建」按钮：点击标签可原地修改，点击其他位置或按 Enter 自动保存，按 Esc 取消；清空并移出焦点即删除该标签（删除最后一个标签后列表为空，当前不允许任何上传，可继续新建或开启「允许所有文件」）；点击「+ 新建」出现行内输入框，移出焦点自动保存，清空移出焦点取消；打开「允许所有文件」临时放开全部或点击「恢复默认」，修改自动保存并对浏览器上传与服务器校验同时生效。MCP / REST 触发的上传、下载、删除、目录、上传过滤、文件列表变化、传输进度与日志也会通过 WebSocket 实时同步到 Web。TFTP 为只读下载服务，默认复用当前 HTTP 端口号（例如 HTTP TCP 8765 与 TFTP UDP 8765，只需开放一个端口号；如设备只支持标准 TFTP 端口可用 <code>--tftp-port 69</code> 指定）；HTTP 下载地址为 <code>/api/files/download/&lt;文件名&gt;</code>；启用访问密钥时 REST / MCP 文件接口需要密钥，TFTP 无鉴权请仅在可信局域网使用，可用 <code>--no-tftp</code> 关闭。文件上传（<code>files_upload</code>）、下载（<code>files_download</code>）、列表、信息、删除、目录切换与上传类型过滤（<code>files_set_upload_filter</code>）均支持 MCP。</span></li>
+            <li><strong>结尾符号说明</strong><span><code>不追加</code>：不添加任何符号；<code>LF 换行</code>（<code>\\n</code>）：只换行，Linux / Unix 常用；<code>CRLF 回车换行</code>（<code>\\r\\n</code>）：先回车再换行，Windows 常用；<code>CR 回车</code>（<code>\\r</code>）：只回车，很多串口 / TTL 终端用它表示确认或执行。设备需要哪种结尾取决于设备协议，不确定时可先试 <code>CR</code> 或 <code>CRLF</code>。</span></li>
+            <li><strong>高频数据渲染</strong><span>实时事件按动画帧批量渲染，队列过大时自动整屏重建，日志 DOM 与状态缓冲都有上限，高波特率连续数据下仍保持流畅。</span></li>
+            <li><strong>历史、清空与日志持久化</strong><span>服务端内存保留最多 1000 条 / 2 MB 历史；点击「清空」会清空服务端历史并同步所有已打开标签页（不影响串口连接）。配置 <code>--log-file</code> 或 <code>SERIAL_MCP_LOG_FILE</code> 可把 TX/RX 追加写入 JSONL 文件并自动轮转。</span></li>
+            <li><strong>数据来源标识</strong><span>TX 记录会显示来源：<code>Web</code>、<code>终端输入</code>、<code>stdio MCP</code>、<code>HTTP MCP</code>、<code>REST</code>、<code>周期</code>、<code>序列</code>；复制、导出和 JSONL 日志同样包含来源信息。</span></li>
+            <li><strong>移动端与外观主题</strong><span>窄屏连接串口后会自动把设置区折叠为一行摘要（可展开 / 收起），让终端直接出现在首屏。界面配色参考 VS Code 2026 深色 / 浅色主题，默认跟随系统，也可点击右上角主题按钮切换。</span></li>
+            <li><strong>高频批量发送</strong><span>极短时间内高频连续发送请使用 MCP <code>serial_write_burst</code> 或 REST <code>/api/serial/write_burst</code>：一次调用在服务端完成合并连续写入（<code>interval_ms=0</code>）或按单调时钟逐帧精确定时（<code>interval_ms&gt;0</code>），避免多次 MCP 往返和帧间空隙。普通写入也不再逐次等待物理发送完成，消除了 Windows 下 <code>pyserial.flush()</code> 每帧约 50ms 的轮询阻塞；实际吞吐仍受波特率物理线速限制。</span></li>
+            <li><strong>可靠性与性能说明</strong><span>服务端发送队列最多同时处理 64 个发送请求，过载时立即返回“发送队列繁忙”而不是无限堆积线程；JSONL 日志由后台线程异步写入，不会阻塞串口收发。「周期发送」运行在浏览器页面内，标签页切到后台时浏览器可能限流定时器；需要服务端毫秒级定时可调用 MCP 工具 <code>serial_write_cycle</code> 或 REST <code>/api/serial/write_cycle</code>。运行中热修改波特率等参数时，部分驱动可能会短暂拉低 DTR/RTS 导致设备复位，建议在设备空闲时操作或断开重连。</span></li>
+            <li><strong>推荐调用流程</strong><span><code>serial_list_ports</code> 查看可用串口 → <code>serial_open</code> 打开串口（如 <code>115200 8N1</code>）→ <code>serial_write</code> 发送命令，<code>serial_read</code> 读取响应（极短时间内高频连续发送用 <code>serial_write_burst</code>；周期重复多步指令用 <code>serial_write_cycle</code> / <code>serial_stop_cycle</code>；同一条内容一直周期发送用 <code>serial_write_periodic</code> / <code>serial_stop_periodic</code>）→ 刷写固件用 <code>files_list</code> / <code>files_info</code> 获取文件列表与 HTTP / TFTP 地址，<code>files_upload</code> 上传（文本 / Base64）、<code>files_download</code> 读取内容、<code>files_set_directory</code> 切换目录、<code>files_set_upload_filter</code> 设置允许上传的扩展名、<code>files_delete</code> 删除；所有文件变化、传输进度与传输日志会实时推送到 Web 弹窗 → 完成后调用 <code>serial_close</code> 释放串口。</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 剪贴板受限时的手动复制弹窗 -->
+  <div class="modal-backdrop" id="copyModal" hidden>
+    <div class="modal-card modal-copy" role="dialog" aria-modal="true" aria-labelledby="copyTitle">
+      <div class="guide-head">
+        <h2 id="copyTitle">请手动复制</h2>
+        <button type="button" class="icon-btn" id="copyCloseBtn" aria-label="关闭手动复制弹窗">
+          <svg class="icon"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <div class="copy-modal-body">
+        <p class="modal-desc">当前浏览器环境限制了自动写入剪贴板。下面的内容已自动选中，请按 <kbd>Ctrl</kbd> + <kbd>C</kbd>（macOS 为 <kbd>⌘</kbd> + <kbd>C</kbd>）复制。</p>
+        <textarea id="copyFallbackText" class="mono" rows="8" readonly spellcheck="false" aria-label="待复制内容"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
+  <div class="quick-tooltip" id="quickTooltip" role="tooltip" hidden></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
